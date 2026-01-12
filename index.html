@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>图片字幕生成器</title>
+  <style>
+    body { font-family: "Noto Sans SC","Microsoft YaHei","PingFang SC",Arial,sans-serif; margin: 32px auto; max-width: 1160px; color: #222; line-height: 1.6; }
+    h1 { font-size: 24px; margin-bottom: 16px; display: flex; align-items: baseline; gap: 12px; }
+    .subtitle { font-size: 14px; color: #6b7280; padding-left: 10px; border-left: 2px solid #e5e7eb; }
+    .layout { display: grid; grid-template-columns: 380px 1fr; gap: 20px; align-items: start; }
+    .panel { background: #f8fafc; border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px; margin-bottom: 16px; }
+    .panel-title { font-size: 14px; color: #374151; letter-spacing: 0.2px; padding-bottom: 8px; border-bottom: 1px solid #e5e7eb; margin-bottom: 12px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    .controls .group { display: flex; align-items: center; gap: 6px; }
+    input[type="number"] { width: 100px; padding: 6px; }
+    input[type="color"] { width: 40px; height: 32px; padding: 0; border: none; }
+    textarea { width: 100%; height: 160px; padding: 12px; box-sizing: border-box; resize: vertical; margin: 8px 0 12px; border: 1px solid #e5e7eb; border-radius: 8px; }
+    .actions { display: flex; gap: 12px; }
+    button { padding: 10px 16px; border: 1px solid #2563eb; background: #3b82f6; color: #fff; border-radius: 8px; cursor: pointer; }
+    button[disabled] { background: #cbd5e0; border-color: #cbd5e0; color: #4a5568; cursor: not-allowed; }
+    .file-label { font-size: 12px; color: #555; margin-top: 4px; width: 100%; }
+    .preview-panel { background: #ffffff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
+    .preview-panel { position: sticky; top: 24px; max-height: calc(100vh - 48px); overflow: auto; z-index: 0; }
+    canvas { max-width: 100%; height: auto; display: block; }
+    .preview-tools { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; position: sticky; top: 0; background: #ffffff; padding: 8px 0; justify-content: flex-end; }
+    .hint { font-size: 12px; color: #888; }
+    .error { color: #c53030; margin-top: 6px; }
+    .panel-title { display: flex; justify-content: space-between; align-items: center; }
+    .toggle-btn { font-size: 12px; padding: 4px 8px; border: 1px solid #d1d5db; background: #fff; color: #374151; border-radius: 6px; cursor: pointer; }
+    .panel.collapsed .panel-content { display: none; }
+    .layout .panel { position: relative; z-index: 1; }
+    .left-column { max-height: calc(100vh - 48px); overflow: auto; }
+    .brand-panel .panel-content { font-size: 12px; }
+    .brand-panel .controls { gap: 8px; }
+    .brand-panel .group { gap: 4px; }
+    .brand-panel label { font-size: 12px; color: #374151; }
+    .brand-panel input[type="number"] { width: 80px; padding: 4px; font-size: 12px; }
+    .brand-panel input[type="text"] { width: 160px; padding: 6px; font-size: 12px; }
+    .brand-panel input[type="color"] { width: 32px; height: 24px; }
+    .brand-panel select { font-size: 12px; padding: 4px 6px; }
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <h1>图片字幕生成器 <span class="subtitle">@Rose 注册营养师 | 营养+AI 实践者</span></h1>
+  <div class="layout">
+    <div class="left-column">
+      <div class="panel">
+        <div class="panel-title"><span>基础参数</span><button class="toggle-btn" aria-expanded="true">收起</button></div>
+        <div class="panel-content">
+        <div class="controls">
+          <div class="group">
+            <input type="file" id="fileInput" accept="image/png,image/jpeg,image/jpg,image/webp">
+          </div>
+          <div class="file-label" id="fileLabel">未选择文件</div>
+          <div class="group">
+            <label for="barHeight">字幕高度(px):</label>
+            <input type="number" id="barHeight" value="40" min="16" max="300">
+          </div>
+          <div class="group">
+            <label for="fontSize">字体大小(px):</label>
+            <input type="number" id="fontSize" value="20" min="12" max="128">
+          </div>
+          <div class="group">
+            <label for="fontColor">字体颜色:</label>
+            <input type="color" id="fontColor" value="#ffffff">
+          </div>
+          <div class="group">
+            <label for="strokeColor">轮廓颜色:</label>
+            <input type="color" id="strokeColor" value="#000000">
+          </div>
+          <div class="group">
+            <label for="fontFamilySel">字体家族:</label>
+            <select id="fontFamilySel">
+              <option value="Noto Sans SC">Noto Sans SC</option>
+              <option value="Microsoft YaHei">Microsoft YaHei</option>
+              <option value="PingFang SC">PingFang SC</option>
+              <option value="Arial">Arial</option>
+              <option value="Custom">自定义</option>
+            </select>
+            <input type="text" id="customFont" placeholder="输入自定义字体" style="display:none; width:180px;">
+          </div>
+        </div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-title"><span>字幕与样式</span><button class="toggle-btn" aria-expanded="true">收起</button></div>
+        <div class="panel-content">
+        <div class="controls">
+          <div class="group">
+            <label for="bgBarColor">背景条颜色:</label>
+            <input type="color" id="bgBarColor" value="#000000">
+          </div>
+          <div class="group">
+            <label for="bgOpacity">不透明度(0-100):</label>
+            <input type="number" id="bgOpacity" value="60" min="0" max="100">
+          </div>
+          <div class="group">
+            <label for="separatorStyle">分隔样式:</label>
+            <select id="separatorStyle">
+              <option value="gap">透明缝隙</option>
+              <option value="line">细分隔线</option>
+            </select>
+          </div>
+          <div class="group" id="gapGroup">
+            <label for="gapSize">缝隙(px):</label>
+            <input type="number" id="gapSize" value="6" min="0" max="40">
+          </div>
+          <div class="group" id="lineGroup" style="display:none;">
+            <label for="lineWidth">线宽(px):</label>
+            <input type="number" id="lineWidth" value="2" min="1" max="10">
+            <label for="lineColor">线色:</label>
+            <input type="color" id="lineColor" value="#ffffff">
+          </div>
+        </div>
+        <textarea id="textInput" placeholder="每一行即一条字幕&#10;示例：&#10;别吵&#10;我在给自己写钓鱼网站呢&#10;对，这年头&#10;咱们猫咪都能自己写代码了"></textarea>
+        <div class="actions">
+          <button id="generateBtn" disabled>生成字幕图片</button>
+          <button id="saveBtn" disabled>保存图片</button>
+        </div>
+        <div class="hint">字幕条颜色与高度统一，可选透明缝隙或分隔线呈现清晰切割感。</div>
+        </div>
+      </div>
+      <div class="panel brand-panel">
+        <div class="panel-title"><span>品牌与链接</span><button class="toggle-btn" aria-expanded="true">收起</button></div>
+        <div class="panel-content">
+        <div class="controls">
+          <div class="group">
+            <label for="wmEnable">水印:</label>
+            <input type="checkbox" id="wmEnable" checked>
+            <input type="text" id="wmText" value="她的健康书" placeholder="水印文本" style="width:160px;">
+            <label for="wmSize">字号(px):</label>
+            <input type="number" id="wmSize" value="18" min="10" max="64">
+            <label for="wmColor">颜色:</label>
+            <input type="color" id="wmColor" value="#ffffff">
+            <label for="wmOpacity">不透明度(0-100):</label>
+            <input type="number" id="wmOpacity" value="70" min="0" max="100">
+            <label for="wmPos">位置:</label>
+            <select id="wmPos">
+              <option value="bottom-right">右下</option>
+              <option value="bottom-left">左下</option>
+              <option value="top-right">右上</option>
+              <option value="top-left">左上</option>
+              <option value="center">居中</option>
+            </select>
+            <label for="wmMargin">边距(px):</label>
+            <input type="number" id="wmMargin" value="12" min="0" max="200">
+          </div>
+          <div class="group" style="margin-top:8px;">
+            <label for="promoEnable">链接文本:</label>
+            <input type="checkbox" id="promoEnable">
+            <input type="text" id="promoText" value="视频号：她的健康书" placeholder="例如：视频号链接或标识" style="width:220px;">
+            <label for="promoSize">字号(px):</label>
+            <input type="number" id="promoSize" value="16" min="10" max="64">
+            <label for="promoColor">颜色:</label>
+            <input type="color" id="promoColor" value="#ffffff">
+            <label for="promoPos">位置:</label>
+            <select id="promoPos">
+              <option value="bottom-left">左下</option>
+              <option value="bottom-right">右下</option>
+              <option value="top-left">左上</option>
+              <option value="top-right">右上</option>
+            </select>
+            <label for="promoMargin">边距(px):</label>
+            <input type="number" id="promoMargin" value="12" min="0" max="200">
+          </div>
+          <div class="group" style="margin-top:8px;">
+            <label for="qrEnable">二维码:</label>
+            <input type="checkbox" id="qrEnable">
+            <input type="file" id="qrFile" accept="image/png,image/jpeg,image/jpg,image/webp">
+            <label for="qrSize">宽度(px):</label>
+            <input type="number" id="qrSize" value="120" min="40" max="800">
+            <label for="qrPos">位置:</label>
+            <select id="qrPos">
+              <option value="bottom-right">右下</option>
+              <option value="bottom-left">左下</option>
+              <option value="top-right">右上</option>
+              <option value="top-left">左上</option>
+            </select>
+            <label for="qrMargin">边距(px):</label>
+            <input type="number" id="qrMargin" value="16" min="0" max="200">
+          </div>
+        </div>
+        </div>
+      </div>
+    </div>
+    <div class="preview-panel">
+      <div class="preview-tools">
+        <label for="previewScale">预览缩放(%):</label>
+        <input type="range" id="previewScale" min="50" max="150" step="10" value="100">
+        <span id="previewScaleLabel">100%</span>
+        <button id="fitWidthBtn" class="toggle-btn" style="margin-left:8px;">适应宽度</button>
+      </div>
+      <canvas id="canvas"></canvas>
+      <div class="error" id="errorBox"></div>
+    </div>
+  </div>
+  <script>
+    const fileInput = document.getElementById('fileInput');
+    const fileLabel = document.getElementById('fileLabel');
+    const barHeightInput = document.getElementById('barHeight');
+    const fontSizeInput = document.getElementById('fontSize');
+    const fontColorInput = document.getElementById('fontColor');
+    const strokeColorInput = document.getElementById('strokeColor');
+    const bgBarColorInput = document.getElementById('bgBarColor');
+    const bgOpacityInput = document.getElementById('bgOpacity');
+    const separatorStyleSel = document.getElementById('separatorStyle');
+    const gapSizeInput = document.getElementById('gapSize');
+    const lineGroup = document.getElementById('lineGroup');
+    const gapGroup = document.getElementById('gapGroup');
+    const lineWidthInput = document.getElementById('lineWidth');
+    const lineColorInput = document.getElementById('lineColor');
+    const fontFamilySel = document.getElementById('fontFamilySel');
+    const customFontInput = document.getElementById('customFont');
+    const wmEnable = document.getElementById('wmEnable');
+    const wmText = document.getElementById('wmText');
+    const wmSize = document.getElementById('wmSize');
+    const wmColor = document.getElementById('wmColor');
+    const wmOpacity = document.getElementById('wmOpacity');
+    const wmPos = document.getElementById('wmPos');
+    const wmMargin = document.getElementById('wmMargin');
+    const promoEnable = document.getElementById('promoEnable');
+    const promoText = document.getElementById('promoText');
+    const promoSize = document.getElementById('promoSize');
+    const promoColor = document.getElementById('promoColor');
+    const promoPos = document.getElementById('promoPos');
+    const promoMargin = document.getElementById('promoMargin');
+    const qrEnable = document.getElementById('qrEnable');
+    const qrFile = document.getElementById('qrFile');
+    const qrSize = document.getElementById('qrSize');
+    const qrPos = document.getElementById('qrPos');
+    const qrMargin = document.getElementById('qrMargin');
+    const textInput = document.getElementById('textInput');
+    const generateBtn = document.getElementById('generateBtn');
+    const saveBtn = document.getElementById('saveBtn');
+    const errorBox = document.getElementById('errorBox');
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const padX = 16;
+    let gapY = 6;
+    const minFont = 12;
+    const maxLines = 20;
+    let bgColor = 'rgba(0,0,0,0.6)';
+    let imageObj = null;
+    let qrImageObj = null;
+    let originalName = 'image';
+    let generated = false;
+
+    function setError(msg) { errorBox.textContent = msg || ''; }
+    function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+    function hexToRgb(hex) {
+      const m = hex.replace('#','');
+      const bigint = parseInt(m.length===3 ? m.split('').map(c=>c+c).join('') : m, 16);
+      const r = (bigint >> 16) & 255;
+      const g = (bigint >> 8) & 255;
+      const b = bigint & 255;
+      return {r,g,b};
+    }
+    function getFontFamily() {
+      const sel = fontFamilySel.value;
+      if (sel === 'Custom') {
+        const custom = customFontInput.value.trim();
+        if (custom.length>0) return `${custom},"Microsoft YaHei","PingFang SC",Arial,sans-serif`;
+        return `"Microsoft YaHei","PingFang SC",Arial,sans-serif`;
+      }
+      if (sel === 'Noto Sans SC') return `"Noto Sans SC","Microsoft YaHei","PingFang SC",Arial,sans-serif`;
+      return `"${sel}","Microsoft YaHei","PingFang SC",Arial,sans-serif`;
+    }
+    function updateSeparatorUI() {
+      const v = separatorStyleSel.value;
+      if (v === 'gap') {
+        gapGroup.style.display = '';
+        lineGroup.style.display = 'none';
+      } else {
+        gapGroup.style.display = '';
+        lineGroup.style.display = '';
+      }
+    }
+    separatorStyleSel.addEventListener('change', updateSeparatorUI);
+    fontFamilySel.addEventListener('change', () => {
+      customFontInput.style.display = fontFamilySel.value==='Custom' ? '' : 'none';
+    });
+    updateSeparatorUI();
+    qrFile.addEventListener('change', () => {
+      const f = qrFile.files && qrFile.files[0];
+      if (!f) { qrImageObj = null; return; }
+      if (!/image\/(png|jpeg|jpg|webp)/i.test(f.type)) { setError('二维码仅支持图片类型'); qrImageObj = null; return; }
+      const reader = new FileReader();
+      reader.onload = e => {
+        const img = new Image();
+        img.onload = () => { qrImageObj = img; };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(f);
+    });
+
+    fileInput.addEventListener('change', () => {
+      setError('');
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      const typeOk = /image\/(png|jpeg|jpg|webp)/i.test(file.type);
+      if (!typeOk) { setError('仅支持 png/jpg/jpeg/webp'); fileLabel.textContent = '未选择文件'; generateBtn.disabled = true; return; }
+      originalName = file.name.replace(/\.(png|jpg|jpeg|webp)$/i,'');
+      fileLabel.textContent = file.name;
+      const reader = new FileReader();
+      reader.onload = e => {
+        const img = new Image();
+        img.onload = () => {
+          imageObj = img;
+          canvas.width = img.naturalWidth || img.width;
+          canvas.height = img.naturalHeight || img.height;
+          ctx.clearRect(0,0,canvas.width,canvas.height);
+          ctx.drawImage(img,0,0,canvas.width,canvas.height);
+          generateBtn.disabled = false;
+          saveBtn.disabled = true;
+          generated = false;
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    function prepareLines() {
+      const raw = textInput.value.split('\n').map(s=>s.trim()).filter(s=>s.length>0);
+      if (raw.length > maxLines) { setError(`行数最多 ${maxLines} 行`); return null; }
+      return raw;
+    }
+
+    function fitAndMaybeTruncate(text, fontFamily, targetSize, maxWidth) {
+      targetSize = clamp(targetSize, minFont, 128);
+      ctx.font = `${targetSize}px ${fontFamily}`;
+      let w = ctx.measureText(text).width;
+      if (w <= maxWidth) return { text, size: targetSize };
+      let newSize = Math.floor(targetSize * (maxWidth / w));
+      newSize = clamp(newSize, minFont, targetSize);
+      ctx.font = `${newSize}px ${fontFamily}`;
+      w = ctx.measureText(text).width;
+      if (w <= maxWidth) return { text, size: newSize };
+      const ell = '...';
+      const ellW = ctx.measureText(ell).width;
+      let low = 0, high = text.length;
+      while (low < high) {
+        const mid = Math.floor((low + high + 1)/2);
+        const candidate = text.slice(0, mid) + ell;
+        const cw = ctx.measureText(candidate).width;
+        if (cw <= maxWidth - 1) low = mid; else high = mid - 1;
+      }
+      const finalText = text.slice(0, low) + ell;
+      return { text: finalText, size: newSize };
+    }
+
+    function generate() {
+      setError('');
+      if (!imageObj) { setError('请先上传图片'); return; }
+      let barH = parseInt(barHeightInput.value,10);
+      let baseFont = parseInt(fontSizeInput.value,10);
+      const fontColor = fontColorInput.value || '#ffffff';
+      const strokeColor = strokeColorInput.value || '#000000';
+      barH = clamp(barH, 16, 300);
+      baseFont = clamp(baseFont, minFont, 128);
+      const bgHex = bgBarColorInput.value || '#000000';
+      const opa = clamp(parseInt(bgOpacityInput.value,10) || 60, 0, 100) / 100;
+      const rgb = hexToRgb(bgHex);
+      bgColor = `rgba(${rgb.r},${rgb.g},${rgb.b},${opa})`;
+      gapY = clamp(parseInt(gapSizeInput.value,10) || 6, 0, 40);
+      const sepStyle = separatorStyleSel.value;
+      const lineW = clamp(parseInt(lineWidthInput.value,10) || 2, 1, 10);
+      const lineColor = lineColorInput.value || '#ffffff';
+      const lines = prepareLines();
+      if (!lines) return;
+      canvas.width = imageObj.naturalWidth || imageObj.width;
+      canvas.height = imageObj.naturalHeight || imageObj.height;
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      ctx.drawImage(imageObj,0,0,canvas.width,canvas.height);
+      const fontFamily = getFontFamily();
+      const n = lines.length;
+      for (let i=0;i<n;i++) {
+        const yBottom = canvas.height - (i+1)*barH - i*gapY;
+        ctx.fillStyle = bgColor;
+        ctx.fillRect(0, yBottom, canvas.width, barH);
+        const availW = canvas.width - 2*padX;
+        const res = fitAndMaybeTruncate(lines[n-1-i], fontFamily, baseFont, availW);
+        ctx.font = `${res.size}px ${fontFamily}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = strokeColor;
+        ctx.fillStyle = fontColor;
+        const cy = yBottom + barH/2;
+        ctx.strokeText(res.text, canvas.width/2, cy);
+        ctx.fillText(res.text, canvas.width/2, cy);
+        if (sepStyle === 'line' && i < n-1 && gapY > 0) {
+          ctx.strokeStyle = lineColor;
+          ctx.lineWidth = lineW;
+          const yLine = yBottom - gapY/2;
+          ctx.beginPath();
+          ctx.moveTo(0, yLine);
+          ctx.lineTo(canvas.width, yLine);
+          ctx.stroke();
+        }
+      }
+      if (wmEnable.checked) {
+        const size = clamp(parseInt(wmSize.value,10)||18, 10, 64);
+        const color = wmColor.value || '#ffffff';
+        const opa = clamp(parseInt(wmOpacity.value,10)||70, 0, 100)/100;
+        const margin = clamp(parseInt(wmMargin.value,10)||12, 0, 200);
+        ctx.font = `${size}px ${fontFamily}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#000000';
+        ctx.fillStyle = color;
+        const txt = wmText.value.trim();
+        if (txt.length>0) {
+          const metrics = ctx.measureText(txt);
+          let x = margin, y = margin + size;
+          const pos = wmPos.value;
+          if (pos === 'top-right') { x = canvas.width - margin - metrics.width; y = margin + size; }
+          else if (pos === 'bottom-left') { x = margin; y = canvas.height - margin; }
+          else if (pos === 'bottom-right') { x = canvas.width - margin - metrics.width; y = canvas.height - margin; }
+          else if (pos === 'center') { x = (canvas.width - metrics.width)/2; y = canvas.height/2; }
+          ctx.save();
+          ctx.globalAlpha = opa;
+          ctx.strokeText(txt, x, y);
+          ctx.fillText(txt, x, y);
+          ctx.restore();
+        }
+      }
+      if (promoEnable.checked) {
+        const size = clamp(parseInt(promoSize.value,10)||16, 10, 64);
+        const margin = clamp(parseInt(promoMargin.value,10)||12, 0, 200);
+        const color = promoColor.value || '#ffffff';
+        const txt = promoText.value.trim();
+        if (txt.length>0) {
+          ctx.font = `${size}px ${fontFamily}`;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'alphabetic';
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = '#000000';
+          ctx.fillStyle = color;
+          const m = ctx.measureText(txt);
+          let x = margin, y = margin + size;
+          const pos = promoPos.value;
+          if (pos === 'top-right') { x = canvas.width - margin - m.width; y = margin + size; }
+          else if (pos === 'bottom-left') { x = margin; y = canvas.height - margin; }
+          else if (pos === 'bottom-right') { x = canvas.width - margin - m.width; y = canvas.height - margin; }
+          ctx.strokeText(txt, x, y);
+          ctx.fillText(txt, x, y);
+        }
+      }
+      if (qrEnable.checked && qrImageObj) {
+        const w = clamp(parseInt(qrSize.value,10)||120, 40, 800);
+        const margin = clamp(parseInt(qrMargin.value,10)||16, 0, 200);
+        const scale = w / (qrImageObj.naturalWidth || qrImageObj.width);
+        const h = (qrImageObj.naturalHeight || qrImageObj.height) * scale;
+        let x = margin, y = margin;
+        const pos = qrPos.value;
+        if (pos === 'top-right') { x = canvas.width - margin - w; y = margin; }
+        else if (pos === 'bottom-left') { x = margin; y = canvas.height - margin - h; }
+        else if (pos === 'bottom-right') { x = canvas.width - margin - w; y = canvas.height - margin - h; }
+        ctx.drawImage(qrImageObj, x, y, w, h);
+      }
+      generated = true;
+      saveBtn.disabled = false;
+    }
+
+    generateBtn.addEventListener('click', generate);
+
+    saveBtn.addEventListener('click', () => {
+      if (!generated) return;
+      const url = canvas.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${originalName}-with-subtitles.png`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    });
+    const previewScale = document.getElementById('previewScale');
+    const previewScaleLabel = document.getElementById('previewScaleLabel');
+    const fitWidthBtn = document.getElementById('fitWidthBtn');
+    function applyScale() {
+      const val = parseInt(previewScale.value,10) || 100;
+      previewScaleLabel.textContent = `${val}%`;
+      canvas.style.width = `${val}%`;
+    }
+    previewScale.addEventListener('input', applyScale);
+    applyScale();
+    fitWidthBtn.addEventListener('click', () => {
+      previewScale.value = 100;
+      applyScale();
+    });
+    document.querySelectorAll('.panel').forEach(panel => {
+      const btn = panel.querySelector('.toggle-btn');
+      const content = panel.querySelector('.panel-content');
+      if (!btn || !content) return;
+      function refresh() {
+        const expanded = btn.getAttribute('aria-expanded') === 'true';
+        if (expanded) {
+          panel.classList.remove('collapsed');
+          btn.textContent = '收起';
+        } else {
+          panel.classList.add('collapsed');
+          btn.textContent = '展开';
+        }
+      }
+      btn.addEventListener('click', () => {
+        const expanded = btn.getAttribute('aria-expanded') === 'true';
+        btn.setAttribute('aria-expanded', expanded ? 'false' : 'true');
+        refresh();
+      });
+      refresh();
+    });
+  </script>
+</body>
+</html>
